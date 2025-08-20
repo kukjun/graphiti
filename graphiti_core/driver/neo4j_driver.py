@@ -26,6 +26,26 @@ from graphiti_core.driver.driver import GraphDriver, GraphDriverSession, GraphPr
 logger = logging.getLogger(__name__)
 
 
+class Neo4jDriverSession(GraphDriverSession):
+    def __init__(self, session):
+        self._session = session
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        await self._session.close()
+
+    async def run(self, query: str, **kwargs: Any) -> Any:
+        return await self._session.run(query, **kwargs)
+
+    async def close(self):
+        await self._session.close()
+
+    async def execute_write(self, func, *args, **kwargs):
+        return await self._session.execute_write(func, *args, **kwargs)
+
+
 class Neo4jDriver(GraphDriver):
     provider = GraphProvider.NEO4J
 
@@ -55,7 +75,8 @@ class Neo4jDriver(GraphDriver):
 
     def session(self, database: str | None = None) -> GraphDriverSession:
         _database = database or self._database
-        return self.client.session(database=_database)  # type: ignore
+        neo4j_session = self.client.session(database=_database)
+        return Neo4jDriverSession(neo4j_session)
 
     async def close(self) -> None:
         return await self.client.close()
